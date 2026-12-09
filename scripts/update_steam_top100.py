@@ -99,14 +99,18 @@ def fetch_top100(region, week_start, driver):
     results = []
     for row in rows:
         cells = row.find_elements(By.TAG_NAME, "td")
-        if len(cells) < 6:
-            continue
+        if len(cells) not in (5, 6):
+            raise RuntimeError(f"Unexpected Steam ranking row with {len(cells)} cells")
 
-        rank = cells[1].text.strip()
-        title = cells[2].text.strip()
-        price_info = cells[3].text.strip()
-        rank_change = cells[4].text.strip()
-        extra = cells[5].text.strip()
+        # Older charts have a leading display cell before the five data cells.
+        rank_cell, title_cell, price_cell, change_cell, weeks_cell = cells[-5:]
+        rank = rank_cell.text.strip()
+        if not rank.isdecimal():
+            raise RuntimeError(f"Invalid Steam chart rank: {rank!r}")
+        title = title_cell.text.strip()
+        price_info = price_cell.text.strip()
+        rank_change = change_cell.text.strip()
+        extra = weeks_cell.text.strip()
 
         try:
             link_elem = row.find_element(By.CSS_SELECTOR, "a[href*='/app/']")
@@ -129,8 +133,8 @@ def fetch_top100(region, week_start, driver):
             "extra": extra,
         })
 
-    if len(results) != 100:
-        raise RuntimeError(f"Parsed {len(results)} records instead of 100")
+    if {int(row["rank"]) for row in results} != set(range(1, 101)):
+        raise RuntimeError("Steam chart ranks are not exactly 1 to 100")
 
     return results
 

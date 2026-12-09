@@ -2,6 +2,10 @@ name: Update Steam Top 100
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/update_steam_top100.py
   schedule:
     # Wednesday 09:00 JST = Wednesday 00:00 UTC
     - cron: "0 0 * * 3"
