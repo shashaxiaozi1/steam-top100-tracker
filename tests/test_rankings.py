@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from ranking_checks import (FIELDS, REGIONS, WEEK, changes, checked, compare,
                             inspect_history, movement, read_charts)
-from update_steam_top100 import (chart_url, csv_rows, latest_completed_week_start,
+from update_steam_top100 import (chart_url, csv_rows, full_chart_ready, latest_completed_week_start,
                                  page_matches, publish, refresh, write_csv)
 
 START = date(2026, 12, 1)
@@ -43,6 +43,16 @@ def sample(n=5):
 
 
 class RankingTests(unittest.TestCase):
+    def test_wait_for_expansion_after_inactive_button(self):
+        class Page:
+            counts = iter([0, 20, 20, 100, 101])
+            def execute_script(self, script):
+                return next(self.counts)
+        page = Page()
+        self.assertEqual([full_chart_ready(page) for _ in range(4)], [False, False, False, True])
+        with self.assertRaises(RuntimeError):
+            full_chart_ready(page)
+
     def test_caption_date_country_and_redirect(self):
         url = chart_url(START, "GLOBAL")
         text = ("WEEKLY TOP SELLERS\nGlobal\nTop 100 products by revenue published Tuesday 1AM, "

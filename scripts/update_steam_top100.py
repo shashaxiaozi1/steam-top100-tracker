@@ -54,6 +54,26 @@ def page_matches(url, text, week, region):
                           caption, re.I))
 
 
+def full_chart_ready(driver):
+    # The first 20 rows and button can appear before Steam attaches its event
+    # handlers. A click alone is not success. Retry while the control is visible.
+    count = driver.execute_script("""
+        const count = document.querySelectorAll("tbody tr").length;
+        if (count > 0 && count < 100) {
+            const button = [...document.querySelectorAll("button")].find(
+                b => /see all 100/i.test(b.innerText) && !b.disabled && b.offsetWidth);
+            if (button) {
+                button.scrollIntoView({block: "center"});
+                button.click();
+            }
+        }
+        return count;
+    """)
+    if count > 100:
+        raise RuntimeError(f"Ambiguous page with {count} rows")
+    return count == 100
+
+
 def fetch_top100(week, region):
     # Import lazily so the full offline validation needs only the standard library.
     from selenium import webdriver
@@ -67,23 +87,8 @@ def fetch_top100(week, region):
     with webdriver.Chrome(options=options) as driver:
         driver.set_page_load_timeout(60)
         driver.get(chart_url(week, region))
-        wait = WebDriverWait(driver, 25)
-
-        def ready(d):
-            return d.execute_script("""
-                const count = document.querySelectorAll("tbody tr").length;
-                if (count === 100) return true;
-                const button = [...document.querySelectorAll("button")].find(
-                    b => /see all 100/i.test(b.innerText) && !b.disabled && b.offsetWidth);
-                if (!button) return false;
-                button.click();
-                return true;
-            """)
-
-        wait.until(ready, "Missing full chart or See all 100 button")
-        wait.until(lambda d: d.execute_script(
-            'return document.querySelectorAll("tbody tr").length >= 100'),
-            "Steam did not expand the full chart")
+        WebDriverWait(driver, 25, poll_frequency=0.8).until(
+            full_chart_ready, "Steam did not expand the full chart")
         # Take the header, links and cells in one read to avoid mixing renders.
         page = driver.execute_script("""
             return {url: location.href, text: document.body.innerText.slice(0, 5000),
